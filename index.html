@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GPT decoder in 3D</title>
+<meta name="description" content="Step through a GPT decoder in 3D, from tokens to attention to backprop.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://gpt-decoder-3d.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="GPT decoder in 3D">
+<meta property="og:description" content="Step through a GPT decoder in 3D, from tokens to attention to backprop.">
+<meta property="og:url" content="https://gpt-decoder-3d.vercel.app/">
+<meta property="og:image" content="https://gpt-decoder-3d.vercel.app/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta property="og:image:alt" content="A GPT decoder drawn in 3D, with labelled blocks along the residual stream">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="claude:search" content="An interactive 3D animation of a GPT decoder. Number cubes float on black and move through token ids, learned embedding tables, the residual stream, pre-norm multi-head self-attention, the feed-forward layer, six blocks, the loss, backpropagation and next-token sampling. Play it, step with the arrows, jump along a timeline of stages, drag to rotate, scroll to zoom. Similar in look to 3Blue1Brown videos; a transformer or LLM visualiser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none;outline:none}
+canvas.drag{cursor:grabbing}
+#bar{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(1160px,calc(100vw - 40px));display:flex;align-items:center;gap:14px;pointer-events:none}
+#bar button{pointer-events:auto}
+nav{flex:none;display:flex;gap:2px}
+nav button,#tools button{opacity:.38;transition:opacity .25s}
+nav:hover button,nav button:focus-visible,#tools button:hover,#tools button:focus-visible{opacity:1}
+#prev[aria-disabled=true]{opacity:.13;cursor:default}
+#next .loop,#next.end .fwd{display:none}#next.end .loop{display:block}
+.hint #play{animation:hint 2.6s ease-in-out infinite}
+@keyframes hint{50%{opacity:.95}}
+#tools{flex:none;display:flex}
+#tools button{width:38px}#tools svg{width:17px;height:17px}
+#reset{visibility:hidden;opacity:0!important;transform:rotate(-70deg);transition:opacity .3s,transform .4s,visibility .3s!important}
+#reset.on{visibility:visible;opacity:.55!important;transform:none}#reset.on:hover,#reset.on:focus-visible{opacity:1!important}
+#full-s[hidden]{display:none}
+#full-s .out,#full-s.on .in{display:none}#full-s.on .out{display:block}
+#wait{position:fixed;inset:0;display:grid;place-items:center;color:#8a8a8a;font:16px/1 CM,serif;pointer-events:none;visibility:hidden;opacity:0}
+.busy #wait{visibility:visible;animation:wait .4s .6s forwards}
+@keyframes wait{to{opacity:1}}
+#bar,#modes,#side,#phase{transition:opacity .5s}
+.quiet #bar,.quiet #modes,.quiet #side .t{opacity:0}.quiet canvas{cursor:none}
+#side .t{transition:color .2s,opacity .5s}
+button{width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer;display:grid;place-items:center}
+button:focus-visible{outline:2px solid #58C4DD;outline-offset:-4px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#play svg{fill:currentColor}
+.on .a,.b{display:none}.on .b{display:block}
+p{position:fixed;inset:0;display:grid;place-items:center;margin:0;padding:24px;color:#bbb;font:18px/1.5 CM,serif;text-align:center}
+p[hidden]{display:none}
+#phase{display:block;width:auto;height:auto;border-radius:4px;position:fixed;left:max(clamp(18px,3vw,44px),env(safe-area-inset-left));top:max(clamp(14px,3.2vh,34px),env(safe-area-inset-top));padding:0;text-align:left;color:#58c4dd;font:clamp(16px,1vw + 8px,24px)/1.3 CM,serif;text-shadow:0 0 4px #000,0 0 10px #000,0 0 20px #000}
+#phase:empty{display:none}
+#phase::after{content:"";position:absolute;left:calc(100% + 9px);top:50%;width:15px;height:15px;margin-top:-7px;background:currentColor;opacity:0;transition:opacity .2s;-webkit-mask:var(--again) center/contain no-repeat;mask:var(--again) center/contain no-repeat;--again:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5v5h5M4.6 10A8 8 0 1 1 4 13.500'/%3E%3C/svg%3E")}
+@media (hover:hover){#phase:hover::after{opacity:.9}}#phase:focus-visible::after{opacity:.9}
+canvas{transition:opacity .25s}
+#time{position:relative;flex:1;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:repeat(12,1fr)}
+#line{position:absolute;left:calc(100%/24);right:0;top:14px;height:1px;background:#383838}
+#fill{display:block;height:100%;background:#7d7d7d;transform:scaleX(0);transform-origin:0 0}
+#time button{position:relative;width:auto;height:44px;border-radius:6px;color:#747474;font:13px/1 CM,serif;display:block;text-shadow:0 0 4px #000,0 0 8px #000;transition:color .2s}
+#time i{position:absolute;left:50%;top:14.5px;width:7px;height:7px;margin:-3.5px;border-radius:50%;background:#505050;transition:background .2s,transform .2s}
+#time button span{position:absolute;left:50%;top:26px;transform:translateX(-50%);white-space:nowrap}
+#time .past i{background:#7d7d7d}
+#time .now{color:#b4b4b4}#time .now i{background:#b4b4b4;transform:scale(1.25)}
+#time button:hover,#time button:focus-visible{color:#fff}#time button:hover i{background:#fff;transform:scale(1.4)}
+@media (max-width:1040px){#time button span{opacity:0}#time .now span,#time button:hover span,#time button:focus-visible span{opacity:1}#time:hover button:not(:hover) span{opacity:0}}
+@media (max-width:620px){canvas{height:calc(100% - 56px)}#bar{flex-direction:column;gap:0;align-items:stretch}nav{align-self:center}#tools{position:absolute;right:0;top:0}}
+@media (prefers-reduced-motion:reduce){.hint #play{animation:none}*{transition-duration:.01s!important}}
+button.t{width:auto;height:32px;padding:0 9px;border-radius:6px;font:15px/1 CM,serif;color:#9a9a9a;white-space:nowrap;transition:color .2s}
+button.t:hover{color:#fff}
+.seg{display:flex;align-items:center}
+.seg .t[aria-pressed=true]{color:#fff;text-decoration:underline;text-decoration-color:#58c4dd;text-underline-offset:6px;text-decoration-thickness:1.5px}
+#modes{position:fixed;right:max(clamp(10px,2vw,32px),env(safe-area-inset-right));top:max(clamp(8px,2.4vh,26px),env(safe-area-inset-top));display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 18px}
+#why{width:32px;height:32px}
+#why svg{color:#58c4dd;stroke-width:1.4}#why:hover svg,#why[aria-expanded=true] svg{color:#a6e3f2}
+#info{position:absolute;right:0;top:calc(100% + 8px);width:min(330px,calc(100vw - 28px));padding:16px 18px;background:#0b0f11;border:1px solid #2b4a53;border-radius:8px;color:#d8d8d8;font:16px/1.45 CM,serif;z-index:2}
+#info[hidden]{display:none}
+#info b{display:block;color:#58c4dd;font-weight:400;font-size:18px;margin-bottom:6px}
+#info span{display:block;margin-top:9px}
+#side{position:fixed;left:max(clamp(18px,3vw,44px),env(safe-area-inset-left));top:calc(max(clamp(14px,3.2vh,34px),env(safe-area-inset-top)) + clamp(16px,1vw + 8px,24px)*1.3 + 2px);font:16px/1.5 CM,serif;color:#ddd;text-shadow:0 0 4px #000,0 0 10px #000,0 0 18px #000}
+#side .t{margin-left:-9px;color:#6d6d6d;font-size:14px}
+#side .t:hover,#side .t[aria-pressed=true]{color:#bbb}
+#shapes{pointer-events:none;background:rgba(0,0,0,.72);box-shadow:0 0 10px 8px rgba(0,0,0,.72)}
+#shapes[hidden]{display:none}
+#shapes div{display:flex;gap:10px;white-space:nowrap}
+#shapes i{min-width:2.6em;font-family:CMI,CM,serif;color:#fff}
+#shapes i sub,#shapes i sup{font-size:.7em;line-height:0}
+#shapes span{color:#f4d345}
+#shapes small{display:block;margin-top:4px;color:#8a8a8a;font-size:13px;line-height:1.4}
+@media (max-width:620px){#modes{flex-direction:column;align-items:flex-end;gap:0}button.t{font-size:14px;padding:0 7px}#modes{top:calc(max(clamp(14px,3.2vh,34px),env(safe-area-inset-top)) + 24px)}#side{top:calc(max(clamp(14px,3.2vh,34px),env(safe-area-inset-top)) + 24px)}}
+</style>
+</head>
+<body class="busy">
+<canvas id="c" tabindex="0" aria-label="3D animation of a GPT decoder. Space plays or pauses, left and right arrows step, drag rotates."></canvas>
+<button id="phase" title="Replay this section"></button>
+<div id="wait">loading</div>
+<p id="msg" hidden>This animation needs WebGL 2, which this browser has turned off.</p>
+<div id="side"><button id="shape" class="t" aria-pressed="false">show shapes</button><div id="shapes" hidden></div></div>
+<div id="modes">
+<div class="seg" role="group" aria-label="Model size"><button id="toy" class="t">toy model</button><button id="full" class="t">full size</button></div>
+<div class="seg" role="group" aria-label="Batching"><button id="one" class="t">one text</button><button id="many" class="t">batch of 4</button><button id="why" title="Why batches?" aria-label="Why use batches?" aria-expanded="false" aria-controls="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><path d="M12 10.9v5.900" stroke-width="2"/><circle cx="12" cy="7.300" r="1.250" fill="currentColor" stroke="none"/></svg></button></div>
+<div id="info" hidden><b>Why batches?</b>A GPU does thousands of small sums at the same moment. One text keeps only part of it busy, so several texts are stacked and go through together, in almost the time of one.<span>Every text uses the same weights, but each is its own context: no text ever sees another.</span><span>In training the loss is averaged over the batch, so each step learns from several texts instead of the quirks of one.</span></div>
+</div>
+<div id="bar">
+<nav>
+<button id="prev" title="Back (←)" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+<button id="play" title="Play (space)" aria-label="Play"><svg class="a" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="b" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></svg></button>
+<button id="next" title="Next (→)" aria-label="Next step"><svg class="loop" viewBox="0 0 24 24"><path d="M4 5v5h5M4.600 10A8 8 0 1 1 4 13.500"/></svg><svg class="fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+</nav>
+<div id="time" role="group" aria-label="Key stages"><div id="line"><b id="fill"></b></div></div>
+<div id="tools"><button id="reset" title="Reset view (R)" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M4 5v5h5M4.600 10A8 8 0 1 1 4 13.500"/><circle cx="12" cy="12" r="1.600" fill="currentColor" stroke="none"/></svg></button><button id="full-s" title="Full screen (F)" aria-label="Full screen" hidden><svg class="in" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><svg class="out" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
